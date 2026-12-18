@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Voxora Studio — Pro Vocal Mastering Workstation</title>
+  <meta name="description" content="Client-side broadcast vocal workstation with AudioWorklet DSP, FFT Spectral Subtraction, Sub-Harmonic Deepener, Viral Hook Enhancer, BGM Auto-Ducker, and Video-Ready Export.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="workstation">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="power-led" id="engineLed"></span>
+        <div>
+          <h1>VOXORA <span>STUDIO</span></h1>
+          <p class="sub-tag" id="engineBadge">CLIENT-SIDE DSP • INITIALIZING...</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn-outline" id="btnGuide">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>SIGNAL GUIDE</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="console-grid">
+      <div class="col-left">
+        <section class="rack">
+          <div class="rack-head">
+            <span class="rack-title">01 / INPUT SOURCE &amp; BGM MIXER</span>
+            <span class="mono-badge" id="durTag">NO SIGNAL</span>
+          </div>
+
+          <div class="input-grid">
+            <label class="in-pad accent" for="fileInput" id="lblUpload">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <strong>UPLOAD AUDIO / VIDEO</strong>
+              <small>MP3, WAV, M4A, OGG, MP4</small>
+            </label>
+            <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.mp4,.webm">
+
+            <button type="button" class="in-pad" id="btnRecord">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              <strong id="recLabel">RECORD LIVE MIC</strong>
+              <small id="recSub">Direct browser capture</small>
+            </button>
+          </div>
+
+          <div class="rec-meter hidden" id="recMeter">
+            <span class="rec-dot">REC</span>
+            <div class="m-track"><div class="m-fill vu" id="recMeterFill"></div></div>
+          </div>
+
+          <div class="meta-strip hidden" id="fileMeta"></div>
+
+          <div class="bgm-row">
+            <label class="bgm-pick" for="bgmInput" id="lblBgm">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              <span>BGM AUTO-DUCKER</span>
+              <small id="bgmName">Optional</small>
+            </label>
+            <input type="file" id="bgmInput" accept="audio/*,.mp3,.wav,.m4a,.ogg">
+            <button type="button" class="btn-sq hidden" id="btnClearBgm" title="Remove BGM">X</button>
+          </div>
+
+          <div class="fader hidden" id="bgmVolRow" style="margin-top:8px;">
+            <div class="f-head"><span>BGM MIX LEVEL (DUCKS -11 dB ON SPEECH)</span><b id="vBgmVol">22%</b></div>
+            <input type="range" id="rBgmVol" min="8" max="45" value="22">
+          </div>
+        </section>
+
+        <section class="rack">
+          <div class="rack-head">
+            <span class="rack-title">02 / LIVE MONITOR &amp; 64-BAND SPECTRUM</span>
+            <span class="mono-badge" id="timeDisp">0:00 / 0:00</span>
+          </div>
+
+          <canvas id="vizCanvas" width="520" height="106"></canvas>
+
+          <div class="transport">
+            <button type="button" class="btn-play" id="btnPlay" disabled>PLAY</button>
+            <div class="ab-toggle">
+              <button type="button" class="ab-btn active" id="btnStudio">STUDIO ON</button>
+              <button type="button" class="ab-btn" id="btnBypass">BYPASS</button>
+            </div>
+          </div>
+
+          <input type="range" class="scrub" id="seekBar" min="0" max="1000" value="0" disabled>
+
+          <div class="meters">
+            <div class="m-row">
+              <span>OUT VU</span>
+              <div class="m-track"><div class="m-fill vu" id="vuFill"></div></div>
+            </div>
+            <div class="m-row">
+              <span>COMP GR</span>
+              <div class="m-track"><div class="m-fill gr" id="grFill"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="rack hidden" id="diagPanel">
+          <div class="rack-head">
+            <span class="rack-title">03 / ACOUSTIC DIAGNOSTICS</span>
+            <button type="button" class="btn-amber-xs" id="btnAutoTune">AUTO-TUNE CHAIN</button>
+          </div>
+          <div class="metrics-grid">
+            <div class="m-box"><span>NOISE FLOOR</span><b id="mNoise">-- dB</b></div>
+            <div class="m-box"><span>SPEECH RMS</span><b id="mRms">-- dB</b></div>
+            <div class="m-box"><span>TRUE PEAK</span><b id="mPeak">-- dB</b></div>
+            <div class="m-box"><span>SILENCE</span><b id="mSil">-- s</b></div>
+          </div>
+          <div class="diag-list" id="diagNotes"></div>
+        </section>
+      </div>
+
+      <div class="col-right">
+        <section class="rack">
+          <div class="rack-head">
+            <span class="rack-title">04 / STUDIO MIC SIMULATOR &amp; DSP CHAIN</span>
+            <div class="dna-bar">
+              <button type="button" class="btn-xs" id="btnReset">RESET</button>
+              <button type="button" class="btn-xs" id="btnSaveDna">SAVE DNA</button>
+              <button type="button" class="btn-xs hidden" id="btnLoadDna">LOAD DNA</button>
+            </div>
+          </div>
+
+          <div class="mode-grid">
+            <button type="button" class="mode-btn active" data-mode="sm7b">
+              <strong>PODCAST SM7B</strong>
+              <small>Warm dynamic broadcast</small>
+            </button>
+            <button type="button" class="mode-btn" data-mode="condenser">
+              <strong>STUDIO CONDENSER</strong>
+              <small>Crisp detail &amp; air</small>
+            </button>
+            <button type="button" class="mode-btn" data-mode="phone">
+              <strong>PHONE-TO-MIC FIX</strong>
+              <small>De-box &amp; room rescue</small>
+            </button>
+            <button type="button" class="mode-btn" data-mode="narrator">
+              <strong>DOCUMENTARY DEEP</strong>
+              <small>Heavy cinematic tone</small>
+            </button>
+            <button type="button" class="mode-btn span-2" data-mode="radio">
+              <strong>RADIO &amp; GAMING PRO</strong>
+              <small>Tight spectral gate + high vocal presence cut-through</small>
+            </button>
+          </div>
+
+          <div class="plat-row">
+            <button type="button" class="plat-btn active" data-plat="yt">YOUTUBE -14 LUFS</button>
+            <button type="button" class="plat-btn" data-plat="reels">REELS -12 LUFS</button>
+            <button type="button" class="plat-btn" data-plat="pod">PODCAST -16 LUFS</button>
+          </div>
+
+          <div class="switch-grid">
+            <label class="sw-card" id="hookCard">
+              <div>
+                <strong>VIRAL HOOK ENHANCER (0–3s)</strong>
+                <small>Extra punchy bass &amp; crispness on first 3s</small>
+              </div>
+              <input type="checkbox" id="chkHook">
+            </label>
+
+            <label class="sw-card">
+              <div>
+                <strong>AUTO-TRIM SILENCES</strong>
+                <small>Click-free crossfaded pause cutter</small>
+              </div>
+              <input type="checkbox" id="chkTrim">
+            </label>
+          </div>
+
+          <div class="faders">
+            <div class="fader">
+              <div class="f-head"><span>PROXIMITY BASS (115 Hz)</span><b id="vBass">70%</b></div>
+              <input type="range" id="rBass" min="0" max="100" value="70">
+            </div>
+            <div class="fader">
+              <div class="f-head"><span>SUB-HARMONIC VOICE DEEPENER (55–120 Hz)</span><b id="vSub">25%</b></div>
+              <input type="range" id="rSub" min="0" max="100" value="25">
+            </div>
+            <div class="fader">
+              <div class="f-head"><span>VOCAL CLARITY &amp; DE-BOX</span><b id="vClarity">75%</b></div>
+              <input type="range" id="rClarity" min="0" max="100" value="75">
+            </div>
+            <div class="fader">
+              <div class="f-head"><span>DE-ESSER (6.3 kHz SIBILANCE CUT)</span><b id="vDeEss">65%</b></div>
+              <input type="range" id="rDeEss" min="0" max="100" value="65">
+            </div>
+            <div class="fader">
+              <div class="f-head"><span>FFT SPECTRAL NOISE REDUCTION (EXPORT)</span><b id="vNoise">65%</b></div>
+              <input type="range" id="rNoise" min="0" max="100" value="65">
+            </div>
+            <div class="fader">
+              <div class="f-head"><span>ANALOG TUBE WARMTH</span><b id="vWarmth">35%</b></div>
+              <input type="range" id="rWarmth" min="0" max="85" value="35">
+            </div>
+            <div class="fader">
+              <div class="f-head"><span>STUDIO BOOTH AMBIENCE</span><b id="vRoom">10%</b></div>
+              <input type="range" id="rRoom" min="0" max="35" value="10">
+            </div>
+            <div class="fader">
+              <div class="f-head"><span>VOICE PACE / DEPTH (NORMAL = 1.00x)</span><b id="vPace">1.00x</b></div>
+              <input type="range" id="rPace" min="0.88" max="1.05" step="0.01" value="1.00">
+            </div>
+          </div>
+        </section>
+
+        <section class="rack">
+          <div class="rack-head">
+            <span class="rack-title">05 / MASTERING &amp; EXPORT (5ms LOOK-AHEAD LIMITER)</span>
+            <select id="selSr" class="sr-select">
+              <option value="44100" selected>44.1 kHz HQ WAV</option>
+              <option value="24000">24.0 kHz Compact WAV</option>
+            </select>
+          </div>
+
+          <div class="export-btns">
+            <button type="button" class="btn-export primary" id="btnExportWav" disabled>ENHANCE &amp; RENDER WAV</button>
+            <button type="button" class="btn-export sec" id="btnExportVid" disabled>EXPORT WAVEFORM VIDEO</button>
+          </div>
+
+          <div class="prog-wrap hidden" id="progWrap">
+            <div class="m-track"><div class="m-fill vu" id="progFill"></div></div>
+          </div>
+          <div class="status-line" id="statusLine">Upload an audio/video file or record live mic to start.</div>
+
+          <div class="dl-row hidden" id="dlRow">
+            <a class="btn-dl" id="dlWavLink" download="Voxora_Master.wav">DOWNLOAD MASTER WAV</a>
+            <a class="btn-dl vid hidden" id="dlVidLink" download="Voxora_Waveform.mp4">DOWNLOAD WAVEFORM VIDEO</a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="foot">
+      VOXORA STUDIO • 100% LOCAL WEB AUDIO + FFT + WEB WORKER DSP • ZERO SERVER UPLOAD
+    </footer>
+  </div>
+
+  <div class="modal hidden" id="guideModal">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div>
+          <strong>STUDIO SIGNAL GUIDE</strong>
+          <small>Describe your audio problem or goal to auto-configure the DSP chain.</small>
+        </div>
+        <button type="button" class="btn-sq" id="btnCloseGuide">X</button>
+      </div>
+      <div class="chip-strip" id="guideChips">
+        <button type="button" data-q="audit my audio">Audit Signal</button>
+        <button type="button" data-q="fix phone echo and fan noise">Fix Fan &amp; Echo</button>
+        <button type="button" data-q="deep cinematic documentary voice">Documentary Deep</button>
+        <button type="button" data-q="viral hook reels shorts punch">Viral Reels Hook</button>
+        <button type="button" data-q="gaming commentary mic">Gaming Mic</button>
+        <button type="button" data-q="how to export video for capcut">Video Export</button>
+      </div>
+      <div class="guide-log" id="guideList"></div>
+      <form class="guide-form" id="guideForm">
+        <input type="text" id="guideInput" placeholder="e.g. Remove fan noise and add heavy cinematic bass..." autocomplete="off">
+        <button type="submit">RUN</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="ad-bar" id="adBar" role="region" aria-label="Advertisement">
+    <div class="ad-inner">
+      <div class="ad-slot" id="adSlotMount">
+        <span>SPONSORED BANNER AD • 320x50</span>
+      </div>
+      <button type="button" class="btn-sq" id="btnCloseAd" title="Dismiss Banner">X</button>
+    </div>
+  </div>
+
+  <script src="dsp_engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
+
